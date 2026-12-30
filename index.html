@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Calculator</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #121214;
+      padding: 16px;
+    }
+
+    .calculator {
+      width: 100%;
+      max-width: 340px;
+      background: #000000;
+      border-radius: 44px;
+      padding: 28px 20px 26px;
+      box-shadow:
+        0 25px 60px rgba(0, 0, 0, 0.7),
+        0 0 0 1px rgba(255, 255, 255, 0.08);
+      user-select: none;
+    }
+
+    .display {
+      width: 100%;
+      min-height: 140px;
+      color: #ffffff;
+      padding: 24px 10px 14px;
+      margin-bottom: 10px;
+      text-align: right;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      overflow: hidden;
+    }
+
+    .expression {
+      font-size: 1.05rem;
+      font-weight: 400;
+      color: #8e8e93;
+      min-height: 1.4em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-bottom: 4px;
+    }
+
+    .result {
+      font-size: 4.2rem;
+      font-weight: 300;
+      line-height: 1.05;
+      letter-spacing: -1.5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: font-size 0.1s ease;
+    }
+
+    .result.medium {
+      font-size: 3rem;
+    }
+
+    .result.small {
+      font-size: 2.15rem;
+      letter-spacing: -0.5px;
+    }
+
+    .result.error {
+      font-size: 1.6rem;
+      font-weight: 400;
+      letter-spacing: 0;
+      color: #ff453a;
+    }
+
+    .buttons {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+    }
+
+    button {
+      aspect-ratio: 1 / 1;
+      border: none;
+      border-radius: 50%;
+      font-size: 1.75rem;
+      font-weight: 400;
+      cursor: pointer;
+      background: #333333;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: filter 0.12s ease, background-color 0.18s ease, color 0.18s ease, transform 0.06s ease;
+    }
+
+    button:hover {
+      filter: brightness(1.18);
+    }
+
+    button:active {
+      transform: scale(0.95);
+      filter: brightness(1.32);
+    }
+
+    .func {
+      background: #a5a5a5;
+      color: #000000;
+      font-size: 1.45rem;
+      font-weight: 500;
+    }
+
+    .operator,
+    .equals {
+      background: #ff9f0a;
+      color: #ffffff;
+      font-size: 2.1rem;
+      font-weight: 400;
+      padding-bottom: 2px;
+    }
+
+    .operator.active {
+      background: #ffffff;
+      color: #ff9f0a;
+    }
+
+    .zero {
+      grid-column: span 2;
+      aspect-ratio: auto;
+      height: 100%;
+      border-radius: 9999px;
+      justify-content: flex-start;
+      padding-left: 28px;
+    }
+  </style>
+</head>
+<body>
+  <div class="calculator" role="application" aria-label="Calculator">
+    <div class="display">
+      <div class="expression" id="expression"></div>
+      <div class="result" id="result">0</div>
+    </div>
+
+    <div class="buttons">
+      <button class="func" id="clear-btn" data-action="clear" aria-label="All Clear">AC</button>
+      <button class="func" data-action="toggle-sign" aria-label="Toggle Sign">+/−</button>
+      <button class="func" data-value="%" aria-label="Percent">%</button>
+      <button class="operator" data-value="/" aria-label="Divide">÷</button>
+
+      <button data-value="7">7</button>
+      <button data-value="8">8</button>
+      <button data-value="9">9</button>
+      <button class="operator" data-value="*" aria-label="Multiply">×</button>
+
+      <button data-value="4">4</button>
+      <button data-value="5">5</button>
+      <button data-value="6">6</button>
+      <button class="operator" data-value="-" aria-label="Subtract">−</button>
+
+      <button data-value="1">1</button>
+      <button data-value="2">2</button>
+      <button data-value="3">3</button>
+      <button class="operator" data-value="+" aria-label="Add">+</button>
+
+      <button class="zero" data-value="0">0</button>
+      <button data-value=".">.</button>
+      <button class="equals" data-action="equals" aria-label="Equals">=</button>
+    </div>
+  </div>
+
+  <script>
+    const expressionEl = document.getElementById('expression');
+    const resultEl = document.getElementById('result');
+    const clearBtn = document.getElementById('clear-btn');
+    const operatorButtons = Array.from(document.querySelectorAll('.operator'));
+    const OPERATORS = ['+', '-', '*', '/'];
+
+    let current = '';
+    let justEvaluated = false;
+    let hasError = false;
+
+    function formatDisplay(expr) {
+      return expr.replace(/\*/g, '×').replace(/\//g, '÷').replace(/-/g, '−');
+    }
+
+    function updateClearButton() {
+      clearBtn.textContent = current && !hasError ? 'C' : 'AC';
+    }
+
+    function updateActiveOperator() {
+      const lastChar = current.slice(-1);
+      const activeOp = !hasError && OPERATORS.includes(lastChar) ? lastChar : null;
+      operatorButtons.forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.value === activeOp);
+      });
+    }
+
+    function updateDisplay(value, isError = false) {
+      const formatted = value ? formatDisplay(value) : '0';
+      resultEl.textContent = formatted;
+      resultEl.classList.toggle('error', isError);
+
+      resultEl.classList.remove('medium', 'small');
+      if (!isError) {
+        if (formatted.length > 11) {
+          resultEl.classList.add('small');
+        } else if (formatted.length > 7) {
+          resultEl.classList.add('medium');
+        }
+      }
+
+      updateClearButton();
+      updateActiveOperator();
+    }
+
+    function getLastNumberInfo(expr) {
+      // Find start index of the trailing number (including a unary minus if present)
+      let i = expr.length - 1;
+      while (i >= 0 && ((expr[i] >= '0' && expr[i] <= '9') || expr[i] === '.')) {
+        i--;
+      }
+      const start = i + 1;
+      const isNegative =
+        i >= 0 &&
+        expr[i] === '-' &&
+        (i === 0 || OPERATORS.includes(expr[i - 1]));
+      return {
+        numStart: isNegative ? i : start,
+        digitsStart: start,
+        digits: expr.slice(start),
+        isNegative
+      };
+    }
+
+    function appendValue(val) {
+      if (hasError) {
+        current = '';
+        expressionEl.textContent = '';
+        hasError = false;
+      }
+
+      const lastChar = current.slice(-1);
+
+      if (OPERATORS.includes(val)) {
+        justEvaluated = false;
+        if (!current) {
+          if (val === '-') {
+            current = '-';
+            updateDisplay(current);
+          }
+          return;
+        }
+        // Allow unary minus after * or /
+        if (val === '-' && (lastChar === '*' || lastChar === '/')) {
+          current += val;
+          updateDisplay(current);
+          return;
+        }
+        // Replace trailing operator(s) instead of creating invalid sequences like ++ or */
+        while (current && OPERATORS.includes(current.slice(-1))) {
+          current = current.slice(0, -1);
+        }
+        if (!current) {
+          if (val === '-') {
+            current = '-';
+            updateDisplay(current);
+          }
+          return;
+        }
+        current += val;
+        updateDisplay(current);
+        return;
+      }
+
+      if (val === '%') {
+        if (!current || OPERATORS.includes(lastChar) || lastChar === '%') return;
+        justEvaluated = false;
+        current += '%';
+        updateDisplay(current);
+        return;
+      }
+
+      if (val === '.') {
+        if (justEvaluated) {
+          current = '';
+          expressionEl.textContent = '';
+          justEvaluated = false;
+        }
+        if (lastChar === '%') return;
+        const { digits } = getLastNumberInfo(current);
+        if (digits.includes('.')) return;
+        current += digits ? '.' : '0.';
+        updateDisplay(current);
+        return;
+      }
+
+      // Digits 0-9
+      if (justEvaluated) {
+        current = '';
+        expressionEl.textContent = '';
+        justEvaluated = false;
+      }
+      if (lastChar === '%') return;
+
+      const { digits } = getLastNumberInfo(current);
+      if (digits === '0') {
+        current = current.slice(0, -1) + val;
+      } else {
+        current += val;
+      }
+      updateDisplay(current);
+    }
+
+    function toggleSign() {
+      if (hasError) return;
+      if (!current) {
+        current = '-';
+        updateDisplay(current);
+        return;
+      }
+      const lastChar = current.slice(-1);
+      if (OPERATORS.includes(lastChar)) return;
+
+      justEvaluated = false;
+      const { numStart, digitsStart, digits, isNegative } = getLastNumberInfo(current);
+      if (!digits && !isNegative) return;
+
+      if (isNegative) {
+        current = current.slice(0, numStart) + current.slice(digitsStart);
+      } else {
+        current = current.slice(0, digitsStart) + '-' + current.slice(digitsStart);
+      }
+      updateDisplay(current);
+    }
+
+    function clearAll() {
+      current = '';
+      justEvaluated = false;
+      hasError = false;
+      expressionEl.textContent = '';
+      updateDisplay('0');
+    }
+
+    function deleteLast() {
+      if (hasError) {
+        clearAll();
+        return;
+      }
+      if (justEvaluated) {
+        justEvaluated = false;
+        expressionEl.textContent = '';
+      }
+      current = current.slice(0, -1);
+      updateDisplay(current);
+    }
+
+    // Safe expression evaluator (no eval or Function)
+    function evaluateExpression(expr) {
+      const tokens = [];
+      let i = 0;
+
+      while (i < expr.length) {
+        const ch = expr[i];
+
+        if ((ch >= '0' && ch <= '9') || ch === '.') {
+          let numStr = '';
+          while (i < expr.length && ((expr[i] >= '0' && expr[i] <= '9') || expr[i] === '.')) {
+            numStr += expr[i++];
+          }
+          const num = Number(numStr);
+          if (Number.isNaN(num)) throw new Error('Invalid');
+          tokens.push(num);
+        } else if (ch === '%') {
+          if (tokens.length === 0 || typeof tokens[tokens.length - 1] !== 'number') {
+            throw new Error('Invalid');
+          }
+          tokens[tokens.length - 1] = tokens[tokens.length - 1] / 100;
+          i++;
+        } else if (OPERATORS.includes(ch)) {
+          // Handle unary minus (e.g. -5, 5*-2, 5+-2)
+          if (ch === '-' && (tokens.length === 0 || OPERATORS.includes(tokens[tokens.length - 1]))) {
+            i++;
+            let numStr = '-';
+            while (i < expr.length && ((expr[i] >= '0' && expr[i] <= '9') || expr[i] === '.')) {
+              numStr += expr[i++];
+            }
+            if (numStr === '-' || numStr === '-.') throw new Error('Invalid');
+            tokens.push(Number(numStr));
+          } else {
+            tokens.push(ch);
+            i++;
+          }
+        } else {
+          throw new Error('Invalid');
+        }
+      }
+
+      if (tokens.length === 0) throw new Error('Invalid');
+
+      // First pass: * and /
+      const highPrec = [tokens[0]];
+      for (let j = 1; j < tokens.length; j += 2) {
+        const op = tokens[j];
+        const next = tokens[j + 1];
+        if (typeof next !== 'number') throw new Error('Invalid');
+
+        if (op === '*') {
+          highPrec[highPrec.length - 1] *= next;
+        } else if (op === '/') {
+          if (next === 0) throw new Error('Cannot divide by 0');
+          highPrec[highPrec.length - 1] /= next;
+        } else {
+          highPrec.push(op, next);
+        }
+      }
+
+      // Second pass: + and -
+      let result = highPrec[0];
+      for (let j = 1; j < highPrec.length; j += 2) {
+        const op = highPrec[j];
+        const next = highPrec[j + 1];
+        if (op === '+') result += next;
+        else if (op === '-') result -= next;
+      }
+
+      if (!Number.isFinite(result)) throw new Error('Invalid');
+      return result;
+    }
+
+    function calculate() {
+      if (hasError || !current) return;
+
+      let expr = current;
+      while (expr && OPERATORS.includes(expr.slice(-1))) {
+        expr = expr.slice(0, -1);
+      }
+      if (!expr) return;
+
+      try {
+        const raw = evaluateExpression(expr);
+        const rounded = Math.round(raw * 1e10) / 1e10;
+        const resultStr = Object.is(rounded, -0) ? '0' : String(rounded);
+        expressionEl.textContent = formatDisplay(expr) + ' =';
+        current = resultStr;
+        justEvaluated = true;
+        updateDisplay(current);
+      } catch (err) {
+        expressionEl.textContent = '';
+        current = '';
+        justEvaluated = false;
+        hasError = true;
+        updateDisplay(err.message || 'Error', true);
+      }
+    }
+
+    document.querySelector('.buttons').addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+
+      const value = btn.dataset.value;
+      const action = btn.dataset.action;
+
+      if (value !== undefined) appendValue(value);
+      else if (action === 'clear') clearAll();
+      else if (action === 'toggle-sign') toggleSign();
+      else if (action === 'equals') calculate();
+    });
+
+    // Keyboard support
+    document.addEventListener('keydown', (e) => {
+      if ('0123456789+-*/.%'.includes(e.key)) {
+        e.preventDefault();
+        appendValue(e.key);
+      } else if (e.key === 'Enter' || e.key === '=') {
+        e.preventDefault();
+        calculate();
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        deleteLast();
+      } else if (e.key === 'Escape') {
+        clearAll();
+      }
+    });
+  </script>
+</body>
+</html>
